@@ -49,6 +49,8 @@ type Product struct {
 	ShipsFrom     string   `json:"ships_from,omitempty"`
 	// Delivery is the delivery block: cost, date, import fees.
 	Delivery            string      `json:"delivery,omitempty"`
+	DeliveryCost        float64     `json:"delivery_cost,omitempty"`
+	DeliveryFree        bool        `json:"delivery_free,omitempty"`
 	ImportFees          string      `json:"import_fees,omitempty"`
 	DeliveryDestination string      `json:"delivery_destination,omitempty"`
 	DestinationType     string      `json:"delivery_destination_type,omitempty"`
@@ -346,6 +348,7 @@ func Parse(html, asin, mkt, url, currency string) Product {
 	p.SoldBy = text(doc.Find("#sellerProfileTriggerId, #merchant-info a, #merchantInfoFeature_feature_div .offer-display-feature-text-message"))
 	p.ShipsFrom = text(doc.Find("#fulfillerInfoFeature_feature_div .offer-display-feature-text-message"))
 	p.Delivery = firstSentence(text(doc.Find("#mir-layout-DELIVERY_BLOCK-slot-PRIMARY_DELIVERY_MESSAGE_LARGE, #deliveryBlockMessage, #delivery-message, #mir-layout-DELIVERY_BLOCK")), 200)
+	p.DeliveryCost, p.DeliveryFree = deliveryCharge(doc)
 	if t := text(doc.Find("#amazonGlobal_feature_div, #ifdBadge, #importFeesDeposit, .ifd-message")); importRe.MatchString(t) {
 		p.ImportFees = firstSentence(t, 160)
 	} else if importRe.MatchString(p.Delivery) {

@@ -43,3 +43,29 @@ func TestRankDropsExVATAbovePrice(t *testing.T) {
 		t.Errorf("an ex-VAT figure above the price must be dropped, with a note: %+v", got[0])
 	}
 }
+
+func TestRankNoBusinessPrice(t *testing.T) {
+	qs := []AccountQuote{
+		{Account: "work", Type: "business", Market: "de", PriceEUR: 298},
+		{Account: "home", Type: "personal", Market: "de", PriceEUR: 298},
+		{Account: "dead", Type: "business", Market: "es", Error: "signed out"},
+	}
+	for _, reclaim := range []bool{true, false} {
+		for _, q := range Rank(qs, reclaim) {
+			switch q.Account {
+			case "work":
+				if !q.NoBusinessPrice() || q.Effective != 298 || q.ExVATEUR != 0 || q.Note != "no business price; you pay the shown price" {
+					t.Errorf("reclaim=%v: business page with no ex-VAT price: %+v", reclaim, q)
+				}
+			case "home":
+				if q.NoBusinessPrice() || q.Note != "" {
+					t.Errorf("reclaim=%v: a personal account has no business price to miss: %+v", reclaim, q)
+				}
+			case "dead":
+				if q.NoBusinessPrice() || q.Note != "" {
+					t.Errorf("reclaim=%v: an errored quote says nothing about price: %+v", reclaim, q)
+				}
+			}
+		}
+	}
+}

@@ -236,6 +236,7 @@ func sessionQuotes(c *common, asin string, sfs []market.Storefront, base string)
 			aq.Price, aq.Currency, aq.Prime = q.Price, q.Currency, q.Prime
 			if q.Product != nil {
 				aq.ExVAT = q.Product.PriceExVAT
+				aq.DeliveryFree = q.Product.DeliveryFree
 			}
 			if table != nil {
 				if v, ok := table.Convert(aq.Price, aq.Currency, base); ok {
@@ -243,6 +244,11 @@ func sessionQuotes(c *common, asin string, sfs []market.Storefront, base string)
 				}
 				if v, ok := table.Convert(aq.ExVAT, aq.Currency, base); ok && aq.ExVAT > 0 {
 					aq.ExVATEUR = math.Round(v*100) / 100
+				}
+				if q.Product != nil && q.Product.DeliveryCost > 0 {
+					if v, ok := table.Convert(q.Product.DeliveryCost, aq.Currency, base); ok {
+						aq.DeliveryEUR = math.Round(v*100) / 100
+					}
 				}
 			} else if fxErr != nil {
 				aq.Error = fxErr.Error()
@@ -258,22 +264,41 @@ func sessionQuotes(c *common, asin string, sfs []market.Storefront, base string)
 }
 
 func printAccountQuotes(qs []price.AccountQuote) {
-	fmt.Printf("  %-12s %-9s %-6s %10s %10s %10s  %s\n", "ACCOUNT", "TYPE", "STORE", "PRICE", "EX-VAT", "EFFECTIVE", "NOTE")
+	fmt.Printf("  %-12s %-9s %-6s %10s %10s %10s %9s  %s\n", "ACCOUNT", "TYPE", "STORE", "PRICE", "EX-VAT", "EFFECTIVE", "DELIVERY", "NOTE")
 	for _, q := range qs {
 		if q.Error != "" {
-			fmt.Printf("  %-12s %-9s %-6s %10s %10s %10s  %s\n", q.Account, q.Type, q.Market, "-", "-", "-", q.Error)
+			fmt.Printf("  %-12s %-9s %-6s %10s %10s %10s %9s  %s\n", q.Account, q.Type, q.Market, "-", "-", "-", "-", q.Error)
 			continue
 		}
-		ex := "-"
-		if q.ExVATEUR > 0 {
-			ex = fmt.Sprintf("%.2f", q.ExVATEUR)
-		}
-		note := q.Note
-		if q.Prime {
-			note = strings.TrimSpace("prime " + note)
-		}
-		fmt.Printf("  %-12s %-9s %-6s %10.2f %10s %10.2f  %s\n", q.Account, q.Type, q.Market, q.PriceEUR, ex, q.Effective, note)
+		fmt.Printf("  %-12s %-9s %-6s %10.2f %10s %10.2f %9s  %s\n", q.Account, q.Type, q.Market, q.PriceEUR, exVATCell(q), q.Effective, deliveryCell(q), accountNote(q))
 	}
+}
+
+func exVATCell(q price.AccountQuote) string {
+	switch {
+	case q.ExVATEUR > 0:
+		return fmt.Sprintf("%.2f", q.ExVATEUR)
+	case q.NoBusinessPrice():
+		return "none"
+	}
+	return "-"
+}
+
+func deliveryCell(q price.AccountQuote) string {
+	switch {
+	case q.DeliveryFree:
+		return "free"
+	case q.DeliveryEUR > 0:
+		return fmt.Sprintf("%.2f", q.DeliveryEUR)
+	}
+	return "?"
+}
+
+func accountNote(q price.AccountQuote) string {
+	if q.Prime {
+		return strings.TrimSpace("prime " + q.Note)
+	}
+	return q.Note
 }
 
 func savePrices(cmp price.Comparison, mine []price.AccountQuote) error {
