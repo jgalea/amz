@@ -245,9 +245,10 @@ func sessionQuotes(c *common, asin string, sfs []market.Storefront, base string)
 				if v, ok := table.Convert(aq.ExVAT, aq.Currency, base); ok && aq.ExVAT > 0 {
 					aq.ExVATEUR = math.Round(v*100) / 100
 				}
-				if q.Product != nil && q.Product.DeliveryCost > 0 {
-					if v, ok := table.Convert(q.Product.DeliveryCost, aq.Currency, base); ok {
-						aq.DeliveryEUR = math.Round(v*100) / 100
+				if q.Product != nil && q.Product.DeliveryCost != nil && *q.Product.DeliveryCost > 0 {
+					if v, ok := table.Convert(*q.Product.DeliveryCost, aq.Currency, base); ok {
+						d := math.Round(v*100) / 100
+						aq.DeliveryEUR = &d
 					}
 				}
 			} else if fxErr != nil {
@@ -288,10 +289,10 @@ func deliveryCell(q price.AccountQuote) string {
 	switch {
 	case q.DeliveryFree:
 		return "free"
-	case q.DeliveryEUR > 0:
-		return fmt.Sprintf("%.2f", q.DeliveryEUR)
+	case q.DeliveryEUR != nil:
+		return fmt.Sprintf("%.2f", *q.DeliveryEUR)
 	}
-	return "?"
+	return "unknown"
 }
 
 func accountNote(q price.AccountQuote) string {

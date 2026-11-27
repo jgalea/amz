@@ -7,7 +7,8 @@ import (
 )
 
 func TestAccountTableCells(t *testing.T) {
-	pack := price.AccountQuote{Account: "business", Type: "business", Market: "de", PriceEUR: 298, DeliveryEUR: 14.36}
+	delivery := 14.36
+	pack := price.AccountQuote{Account: "business", Type: "business", Market: "de", PriceEUR: 298, DeliveryEUR: &delivery}
 	pack = price.Rank([]price.AccountQuote{pack}, true)[0]
 	single := price.AccountQuote{Account: "business", Type: "business", Market: "es", PriceEUR: 161.62, ExVATEUR: 131.40, DeliveryFree: true}
 	single = price.Rank([]price.AccountQuote{single}, true)[0]
@@ -21,7 +22,7 @@ func TestAccountTableCells(t *testing.T) {
 		{"pack note", accountNote(pack), "no business price; you pay the shown price"},
 		{"single ex-VAT", exVATCell(single), "131.40"},
 		{"single delivery", deliveryCell(single), "free"},
-		{"unparsed delivery", deliveryCell(unread), "?"},
+		{"unparsed delivery", deliveryCell(unread), "unknown"},
 		{"personal ex-VAT", exVATCell(unread), "-"},
 	} {
 		if c.got != c.want {

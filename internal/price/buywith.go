@@ -19,10 +19,11 @@ type AccountQuote struct {
 	ExVATEUR float64 `json:"ex_vat_eur,omitempty"`
 	Prime    bool    `json:"prime,omitempty"`
 	// Delivery is the charge to the account's address as the page shows
-	// it: DeliveryFree, an amount in DeliveryEUR, or neither when the
-	// page's message couldn't be read. Unknown is never free.
-	DeliveryEUR  float64 `json:"delivery_eur,omitempty"`
-	DeliveryFree bool    `json:"delivery_free,omitempty"`
+	// it: DeliveryFree, an amount in DeliveryEUR, or a nil DeliveryEUR
+	// with DeliveryFree false when the page's message couldn't be read.
+	// Unknown is never free.
+	DeliveryEUR  *float64 `json:"delivery_eur"`
+	DeliveryFree bool     `json:"delivery_free"`
 	// Effective is what the purchase really costs that account: the
 	// ex-VAT figure for a business that reclaims VAT, the shelf price
 	// otherwise.
