@@ -10,7 +10,7 @@ import (
 var (
 	freeRe      = regexp.MustCompile(`(?i)\b(?:free|gratis|gratuit\p{L}*|gr[aá]tis|kostenlos[e]?|kostenfrei)\b`)
 	amountRe    = regexp.MustCompile(`(?i)(?:(?:[€£$]|\b(?:EUR|GBP))\s*(\d[\d.,]*\d|\d))|(?:(\d[\d.,]*\d|\d)\s*(?:[€£$]|zł|(?:EUR|GBP|kr)\b))`)
-	thresholdRe = regexp.MustCompile(`(?i)(?:^|\s)(?:ab|ab einem|over|above|from|dès|des|a partir de|à partir de|desde|da|sopra|oltre|vanaf|od|powyżej|superiores? a|min\.?|minimum)\s*(?:[€£$]|EUR|GBP)?\s*\d`)
+	thresholdRe = regexp.MustCompile(`(?i)(?:^|\s)(?:ab|ab einem|over|above|from|dès|des|a partir de|à partir de|desde|da|sopra|oltre|vanaf|od|powyżej|superiores? a|min\.?|minimum)\s*(?:(?:[€£$]|EUR|GBP)\s*\d|\d[\d.,]*\s*(?:[€£$]|zł|(?:EUR|GBP|kr)\b))`)
 )
 
 // ParseDelivery reads the delivery charge out of a delivery message or
