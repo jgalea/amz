@@ -18,12 +18,24 @@ type AccountQuote struct {
 	ExVAT    float64 `json:"ex_vat,omitempty"`
 	ExVATEUR float64 `json:"ex_vat_eur,omitempty"`
 	Prime    bool    `json:"prime,omitempty"`
+	// Delivery is the charge to the account's address as the page shows
+	// it: DeliveryFree, an amount in DeliveryEUR, or a nil DeliveryEUR
+	// with DeliveryFree false when the page's message couldn't be read.
+	// Unknown is never free.
+	DeliveryEUR  *float64 `json:"delivery_eur"`
+	DeliveryFree bool     `json:"delivery_free"`
 	// Effective is what the purchase really costs that account: the
 	// ex-VAT figure for a business that reclaims VAT, the shelf price
 	// otherwise.
 	Effective float64 `json:"effective_eur"`
 	Note      string  `json:"note,omitempty"`
 	Error     string  `json:"error,omitempty"`
+}
+
+// NoBusinessPrice is true for a priced business-account quote whose page
+// showed no ex-VAT price: Amazon offers that account nothing off.
+func (q AccountQuote) NoBusinessPrice() bool {
+	return q.Type == "business" && q.Error == "" && q.PriceEUR > 0 && q.ExVAT == 0 && q.ExVATEUR == 0
 }
 
 // Rank orders account quotes by effective cost. reclaim says whether
@@ -45,6 +57,8 @@ func Rank(qs []AccountQuote, reclaim bool) []AccountQuote {
 			q.Note = "ex-VAT, on the basis that the VAT is reclaimed"
 		} else if q.Type == "business" && q.ExVATEUR > 0 {
 			q.Note = "VAT not reclaimable for this purchase, so the incl-VAT price counts"
+		} else if q.NoBusinessPrice() && q.Note == "" {
+			q.Note = "no business price; you pay the shown price"
 		}
 		q.Effective = math.Round(q.Effective*100) / 100
 	}

@@ -193,14 +193,27 @@ func Detail(asin string, sf market.Storefront, refresh bool) (Page, error) {
 // ASIN. Camel's HTML pages sit behind a Cloudflare challenge, but the
 // chart renderer is open, and with legend=1 the image carries the exact
 // lowest, highest and current price with dates, so the PNG is the data.
-// period is one of all, 1y, 6m, 3m, 1m.
-func ChartURL(asin string, sf market.Storefront, source, period string) (string, error) {
+// prices picks the series: amazon (sold by Amazon), new (third-party
+// new) and used, comma-separated; "" means amazon,new, because a brand
+// selling direct has no Amazon series at all. period is one of all, 1y,
+// 6m, 3m, 1m.
+func ChartURL(asin string, sf market.Storefront, prices, period string) (string, error) {
 	if sf.Camel == "" {
 		return "", fmt.Errorf("CamelCamelCamel does not cover amazon.%s", sf.Code)
 	}
-	if source == "" {
-		source = "amazon"
+	if prices == "" {
+		prices = "amazon,new"
 	}
+	var series []string
+	for _, p := range strings.Split(prices, ",") {
+		switch p = strings.TrimSpace(p); p {
+		case "amazon", "new", "used":
+			series = append(series, p)
+		default:
+			return "", fmt.Errorf("prices must be amazon, new or used, not %q", p)
+		}
+	}
+	source := strings.Join(series, "-")
 	if period == "" {
 		period = "all"
 	}
@@ -234,34 +247,48 @@ func PlottedChart(content []byte) bool {
 
 // Chart downloads a price-history chart to dest. It returns false, nil
 // when Camel has no data for the ASIN.
-func Chart(asin string, sf market.Storefront, dest, period string) (bool, error) {
-	u, err := ChartURL(asin, sf, "amazon", period)
+func Chart(asin string, sf market.Storefront, dest, prices, period string) (bool, error) {
+	u, err := ChartURL(asin, sf, prices, period)
 	if err != nil {
 		return false, err
 	}
-	throttle("charts.camelcamelcamel.com")
+	body, err := getImage(u, "camel")
+	if err != nil || !PlottedChart(body) {
+		return false, err
+	}
+	return true, writeFile(dest, body)
+}
+
+func getImage(u, name string) ([]byte, error) {
+	pu, err := url.Parse(u)
+	if err != nil {
+		return nil, err
+	}
+	throttle(pu.Host)
 	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, err
+		// the URL can carry an access key, so keep it out of the error
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			return nil, fmt.Errorf("%s: %v", name, ue.Err)
+		}
+		return nil, fmt.Errorf("%s: request failed", name)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "image") {
-		return false, fmt.Errorf("camel: HTTP %d, %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+		return nil, fmt.Errorf("%s: HTTP %d, %s", name, resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
-	if err != nil {
-		return false, err
-	}
-	if !PlottedChart(body) {
-		return false, nil
-	}
+	return io.ReadAll(io.LimitReader(resp.Body, 20<<20))
+}
+
+func writeFile(dest string, body []byte) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return false, err
+		return err
 	}
-	return true, os.WriteFile(dest, body, 0o644)
+	return os.WriteFile(dest, body, 0o644)
 }
