@@ -130,14 +130,62 @@ func listPrice(doc *goquery.Document, price float64) float64 {
 	return 0
 }
 
+// otherOffers are page sections that price something other than the
+// one-off new offer: the used offer, business recurring delivery and
+// Subscribe & Save tiers, and hidden templates.
+const otherOffers = "[id*='usedAccordionRow'], [id*='b2brdAccordionRow'], [id*='snsAccordionRow'], #subscriptionPrice, #sns-base-price, #sns-tiered-price, .aok-hidden"
+
+func otherOffer(s *goquery.Selection) bool {
+	return s.Closest(otherOffers).Length() > 0
+}
+
 // businessPrices reads the ex-VAT and incl-VAT pair an Amazon Business
 // account is shown. Each figure is identified by its own VAT label (the
 // priceblock_vat_* class, or the "excl. VAT" / "incl. VAT" text next to
 // it), never by position.
 func businessPrices(doc *goquery.Document) (excl, incl float64, inclText string) {
-	excl, _ = Number(text(doc.Find(".priceblock_vat_excl_price .a-offscreen, #price_vat_excl .a-offscreen, #priceblock_businessprice, #businessPrice .a-offscreen, .businessPrice .a-offscreen")))
-	inclText = text(doc.Find(".priceblock_vat_inc_price .a-offscreen"))
-	incl, _ = Number(inclText)
+	// Read the pair from the first offer that shows an incl-VAT price, and
+	// take the ex-VAT figure only from that same offer.
+	doc.Find(".priceblock_vat_inc_price").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+		if otherOffer(s) {
+			return true
+		}
+		t := text(s.Find(".a-offscreen"))
+		v, ok := Number(t)
+		if !ok || v == 0 {
+			return true
+		}
+		incl, inclText = v, t
+		s.Closest("table, #corePrice_desktop, #corePrice_feature_div").Find(".priceblock_vat_excl_price .a-offscreen, #price_vat_excl .a-offscreen").EachWithBreak(func(_ int, e *goquery.Selection) bool {
+			if otherOffer(e) {
+				return true
+			}
+			excl, _ = Number(text(e))
+			return excl == 0
+		})
+		return false
+	})
+	if excl > 0 && incl > 0 {
+		return excl, incl, inclText
+	}
+	if excl == 0 {
+		doc.Find("#priceblock_businessprice, #businessPrice .a-offscreen, .businessPrice .a-offscreen").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+			if otherOffer(s) {
+				return true
+			}
+			excl, _ = Number(text(s))
+			return excl == 0
+		})
+	}
+	if incl == 0 {
+		doc.Find(".priceblock_vat_excl_price .a-offscreen, #price_vat_excl .a-offscreen").EachWithBreak(func(_ int, s *goquery.Selection) bool {
+			if otherOffer(s) {
+				return true
+			}
+			excl, _ = Number(text(s))
+			return excl == 0
+		})
+	}
 	if excl > 0 && incl > 0 {
 		return excl, incl, inclText
 	}
@@ -148,7 +196,7 @@ func businessPrices(doc *goquery.Document) (excl, incl float64, inclText string)
 	doc.Find(priceBlocks).Find(".a-price").Each(func(_ int, s *goquery.Selection) {
 		t := text(s.Find(".a-offscreen"))
 		v, ok := Number(t)
-		if !ok || v == 0 || s.Parent().Find(".a-price").Length() != 1 {
+		if !ok || v == 0 || s.Parent().Find(".a-price").Length() != 1 || otherOffer(s) {
 			return
 		}
 		label := text(s.Parent())

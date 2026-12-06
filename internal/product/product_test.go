@@ -245,3 +245,49 @@ func TestParseNoFeaturedOffer(t *testing.T) {
 		t.Errorf("destination = %q signedOut = %v", p.DeliveryDestination, p.SignedOut)
 	}
 }
+
+// A Business page with accordion rows for the one-off new offer, a used
+// offer and a business recurring-delivery (Subscribe & Save) offer. Only
+// the recurring tier shows an ex-VAT figure, inside a hidden span; it
+// belongs to that offer and must not be paired with the one-off price.
+// Shape taken from amazon.es B0CD7QHY8G on 2026-12-06.
+func TestExVATFromAnotherOfferIsIgnored(t *testing.T) {
+	html := `<html><body><span id="productTitle">X</span>
+<div id="apex_desktop"><div class="offersConsistencyEnabled">
+ <div id="apex_desktop_newAccordionRow"><div id="corePrice_desktop"><table class="a-lineitem"><tbody>
+  <tr><td>Price:</td><td><span class="a-size-base a-color-price priceblock_vat_inc_price"><span class="a-price"><span class="a-offscreen">€16.25</span></span> incl. VAT</span></td></tr>
+ </tbody></table></div></div>
+ <div id="apex_desktop_usedAccordionRow"><div id="corePrice_desktop"><table class="a-lineitem"><tbody>
+  <tr><td><span class="priceblock_vat_inc_price"><span class="a-price"><span class="a-offscreen">€14.62</span></span> incl. VAT</span></td></tr>
+ </tbody></table></div></div>
+ <div id="apex_desktop_b2brdAccordionRow"><div id="corePrice_desktop"><span id="subscriptionPrice">
+  <span id="sns-base-price"><table class="a-lineitem"><tbody><tr><td><span class="priceblock_vat_inc_price"><span class="a-price"><span class="a-offscreen">€15.99</span></span> incl. VAT</span></td></tr></tbody></table></span>
+  <span id="sns-tiered-price" class="aok-hidden"><table class="a-lineitem"><tbody>
+   <tr><td><span class="priceblock_vat_excl_price"><span class="a-price"><span class="a-offscreen">€12.55</span></span> excl. VAT</span></td></tr>
+   <tr><td><span class="priceblock_vat_inc_price"><span class="a-price"><span class="a-offscreen">€15.19</span></span> incl. VAT</span></td></tr>
+  </tbody></table></span>
+ </span></div></div>
+</div></div></body></html>`
+	p := Parse(html, "B0CD7QHY8G", "es", "", "EUR")
+	if p.Price != 16.25 {
+		t.Errorf("price = %v (%s), want the one-off 16.25", p.Price, p.PriceSource)
+	}
+	if p.PriceExVAT != 0 {
+		t.Errorf("ex-VAT = %v: the 12.55 is the hidden subscription tier's, the one-off offer shows none", p.PriceExVAT)
+	}
+}
+
+// The ex-VAT figure of another offer inside the same price block is not
+// this offer's, even when the block is the nearest shared container.
+func TestExVATNotTakenAcrossOffersInOneBlock(t *testing.T) {
+	html := `<html><body><span id="productTitle">X</span>
+<div id="corePriceDisplay_desktop_feature_div"><span class="a-price priceToPay"><span class="a-offscreen">12,00 €</span></span></div>
+<div id="corePrice_feature_div">
+<div id="snsAccordionRowMiddle"><span class="priceblock_vat_excl_price"><span class="a-price"><span class="a-offscreen">8,00 €</span></span></span></div>
+<span class="priceblock_vat_inc_price"><span class="a-price"><span class="a-offscreen">12,00 €</span></span></span>
+</div></body></html>`
+	p := Parse(html, "B000000000", "es", "", "EUR")
+	if p.Price != 12 || p.PriceExVAT != 0 {
+		t.Errorf("price = %v, ex-VAT = %v: the 8,00 belongs to the subscription row", p.Price, p.PriceExVAT)
+	}
+}
