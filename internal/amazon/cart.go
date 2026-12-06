@@ -137,6 +137,51 @@ func AddToCart(ctx context.Context, site Site, asin string, qty int) (CartAdd, e
 	return r, nil
 }
 
+// RemoveFromCart deletes every active basket line for asin and reports
+// how many lines it pressed Delete on. Read the cart back to confirm.
+func RemoveFromCart(ctx context.Context, site Site, asin string) (int, error) {
+	p, err := Load(ctx, site.CartURL(), 20*time.Second, "#sc-active-cart", "#sc-subtotal-amount-activecart")
+	if err != nil {
+		return 0, err
+	}
+	if IsSignInPage(p.URL) {
+		return 0, ErrSignedOut
+	}
+	doc, err := p.Doc()
+	if err != nil {
+		return 0, err
+	}
+	if _, err := SignedInAs(doc); err != nil {
+		return 0, err
+	}
+	// One pass: Amazon swaps a deleted line for a "was removed" notice that
+	// keeps the data-asin, so a second look would find a line with no
+	// Delete control. The caller reads the cart back to confirm.
+	js := `(() => {
+  const rows = [...document.querySelectorAll('#sc-active-cart [data-asin="` + asin + `"][data-quantity]')]
+    .filter(r => !r.parentElement.closest('[data-asin][data-quantity]'));
+  const sel = 'input[name^="submit.delete"], [data-feature-id="delete"] input, [data-action="delete"] input, ' +
+    'input[data-action="delete-active"], button[data-action="delete"], ' +
+    'button[aria-label*="Delete" i], button[aria-label*="Eliminar" i], button[aria-label*="Löschen" i], ' +
+    'input[aria-label*="Delete" i], input[aria-label*="Eliminar" i], input[aria-label*="Löschen" i]';
+  let n = 0;
+  for (const r of rows) { const b = r.querySelector(sel); if (b) { b.click(); n++; } }
+  return rows.length ? (n ? String(n) : "no delete control") : "0";
+})()`
+	var res string
+	if err := chromedp.Run(ctx, chromedp.Evaluate(js, &res)); err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(res)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %s", asin, res)
+	}
+	if n > 0 {
+		time.Sleep(3 * time.Second)
+	}
+	return n, nil
+}
+
 // ReadCart loads the basket and parses its active items.
 func ReadCart(ctx context.Context, site Site) (Cart, error) {
 	c := Cart{URL: site.CartURL()}
